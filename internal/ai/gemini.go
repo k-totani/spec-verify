@@ -9,6 +9,8 @@ import (
 	"net/http"
 )
 
+const geminiModel = "gemini-2.0-flash"
+
 const geminiAPIURLTemplate = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
 
 // GeminiProvider はGemini APIを使用したプロバイダー
@@ -25,7 +27,7 @@ func NewGeminiProvider(apiKey string) (*GeminiProvider, error) {
 
 	return &GeminiProvider{
 		apiKey: apiKey,
-		model:  "gemini-2.0-flash",
+		model:  geminiModel,
 	}, nil
 }
 
@@ -83,7 +85,7 @@ func (p *GeminiProvider) VerifyWithOptions(ctx context.Context, specContent stri
 		prompt = buildVerificationPrompt(specContent, codeContents)
 	}
 
-	text, err := p.callAPI(ctx, prompt, 2000)
+	text, err := p.callAPI(ctx, prompt, VerificationMaxTokens)
 	if err != nil {
 		return nil, err
 	}

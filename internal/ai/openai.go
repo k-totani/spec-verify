@@ -9,6 +9,8 @@ import (
 	"net/http"
 )
 
+const openaiModel = "gpt-4o"
+
 const openaiAPIURL = "https://api.openai.com/v1/chat/completions"
 
 // OpenAIProvider はOpenAI APIを使用したプロバイダー
@@ -25,7 +27,7 @@ func NewOpenAIProvider(apiKey string) (*OpenAIProvider, error) {
 
 	return &OpenAIProvider{
 		apiKey: apiKey,
-		model:  "gpt-4o",
+		model:  openaiModel,
 	}, nil
 }
 
@@ -74,7 +76,7 @@ func (p *OpenAIProvider) VerifyWithOptions(ctx context.Context, specContent stri
 		prompt = buildVerificationPrompt(specContent, codeContents)
 	}
 
-	text, err := p.callAPI(ctx, prompt, 2000)
+	text, err := p.callAPI(ctx, prompt, VerificationMaxTokens)
 	if err != nil {
 		return nil, err
 	}

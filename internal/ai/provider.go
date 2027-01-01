@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"fmt"
 )
 
 // VerificationResult は検証結果を表す
@@ -88,4 +89,38 @@ func NewProvider(providerName string, apiKey string) (Provider, error) {
 	default:
 		return NewClaudeProvider(apiKey)
 	}
+}
+
+// VerificationMaxTokens は各プロバイダーが検証時に指定する出力上限。
+const VerificationMaxTokens = 2000
+
+// VerificationModel はAPIキーやクライアントを必要としない。
+func VerificationModel(provider string) (string, error) {
+	switch provider {
+	case "openai", "gpt":
+		return openaiModel, nil
+	case "claude", "anthropic":
+		return claudeModel, nil
+	case "gemini", "google":
+		return geminiModel, nil
+	default:
+		return "", fmt.Errorf("未対応のプロバイダー: %s", provider)
+	}
+}
+
+// EstimateInputTokens はファイル名・検証観点を含むプロンプト全体の概算。
+func EstimateInputTokens(spec string, code map[string]string, focus []string) int {
+	if len(focus) == 0 {
+		focus = getDefaultVerificationFocus()
+	}
+	prompt := buildVerificationPromptWithFocus(spec, code, focus)
+	ascii, other := 0, 0
+	for _, r := range prompt {
+		if r < 128 {
+			ascii++
+		} else {
+			other++
+		}
+	}
+	return (ascii+3)/4 + other
 }

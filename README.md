@@ -92,6 +92,37 @@ spec-verify types    # 定義されているSPECタイプ一覧
 spec-verify groups   # 定義されているグループ一覧
 ```
 
+### 検証前に費用を見積もる
+
+```bash
+spec-verify check --dry-run
+spec-verify check ui --dry-run
+spec-verify check --group frontend --dry-run --format json
+```
+
+APIキーなしで実行できます。設定済みのキーがあってもモデルには送信しません。
+検証時と同じSPEC、関連コード、検証観点からプロンプトを組み立て、
+ASCII文字は4文字で1トークン、それ以外は1文字で1トークンとして概算します。
+対応するコードがないSPECはリクエスト数に含めません。
+
+金額も表示するには、利用するモデルの100万トークン当たりの単価（米ドル）を
+`.specverify.yml` の `options.cost` に追加します。以下は計算例用の仮の単価です。
+
+```yaml
+ai_provider: openai
+options:
+  cost:
+    gpt-4o:
+      input: 2
+      output: 8
+```
+
+出力には検証時の設定上限（1件あたり2,000トークン）を使います。
+この例では入力が500トークンなら、1件の見積額は0.017米ドルです。
+モデルの単価が未設定なら金額は未設定（JSONでは `null`）となります。
+実際のトークン分割、キャッシュ割引や段階料金は反映されないため、
+見積額は請求の上限を保証しません。
+
 ### JSON出力（CI向け）
 
 ```bash

@@ -200,6 +200,7 @@ Commands:
 Options:
   --format json      JSON形式で出力（CI向け）
   --threshold N      合格ラインを指定（デフォルト: 50）
+  --dry-run          APIを呼ばずに検証コストを概算
   --fail-under N     個別閾値を指定（N%未満のSPECがあれば失敗）
   --group, -g NAME   グループ単位で検証
   --config FILE      設定ファイルを指定
@@ -285,20 +286,6 @@ func runCheck(args []string) {
 		cfg.Options.FailUnder = commonOpts.failUnder
 	}
 
-	// APIキーの確認
-	if cfg.AIAPIKey == "" {
-		fmt.Println("エラー: APIキーが設定されていません。")
-		fmt.Println("ANTHROPIC_API_KEY 環境変数を設定するか、設定ファイルに api_key を追加してください。")
-		os.Exit(1)
-	}
-
-	// Verifierを作成
-	v, err := verifier.New(cfg)
-	if err != nil {
-		fmt.Printf("エラー: Verifierの作成に失敗しました: %v\n", err)
-		os.Exit(1)
-	}
-
 	// 検証対象タイプを決定
 	var specTypes []string
 
@@ -324,6 +311,43 @@ func runCheck(args []string) {
 			fmt.Fprintf(os.Stderr, "エラー: %v\n", err)
 			os.Exit(1)
 		}
+	}
+
+	for _, arg := range args {
+		if arg == "--dry-run" {
+			report, err := verifier.Estimate(cfg, specTypes)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			if commonOpts.jsonOutput {
+				if err := json.NewEncoder(os.Stdout).Encode(report); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
+				}
+			} else {
+				printEstimate(report)
+			}
+			return
+		}
+		if strings.HasPrefix(arg, "--dry-run=") || arg == "--dryrun" || arg == "-dry-run" {
+			fmt.Fprintln(os.Stderr, "見積もりには --dry-run を値なしで指定してください")
+			os.Exit(1)
+		}
+	}
+
+	// APIキーの確認
+	if cfg.AIAPIKey == "" {
+		fmt.Println("エラー: APIキーが設定されていません。")
+		fmt.Println("ANTHROPIC_API_KEY 環境変数を設定するか、設定ファイルに api_key を追加してください。")
+		os.Exit(1)
+	}
+
+	// Verifierを作成
+	v, err := verifier.New(cfg)
+	if err != nil {
+		fmt.Printf("エラー: Verifierの作成に失敗しました: %v\n", err)
+		os.Exit(1)
 	}
 
 	// 検証を実行
@@ -985,5 +1009,29 @@ groups:
 
 	fmt.Printf("\n使用方法:\n")
 	fmt.Printf("  spec-verify check --group <グループ名>\n")
+	fmt.Println()
+}
+
+func printEstimate(e *verifier.EstimateReport) {
+	fmt.Printf("コスト見積もり (dry-run)  %s / %s\n", e.Provider, e.Model)
+	fmt.Println("入力は概算、出力はリクエストごとの設定上限です。実際の請求額とは異なります。")
+	if e.TotalUSD == nil {
+		fmt.Println("単価未設定: options.cost にモデル別の input / output を指定してください。")
+	}
+	for _, row := range e.Specs {
+		if row.OutputLimit == 0 {
+			fmt.Printf("%s  対応コードなし（送信なし）\n", row.File)
+			continue
+		}
+		fmt.Printf("%s  入力 %d  出力 %d", row.File, row.InputTokens, row.OutputLimit)
+		if row.USD != nil {
+			fmt.Printf("  $%.6f", *row.USD)
+		}
+		fmt.Println()
+	}
+	fmt.Printf("合計: %d 件のAPIリクエスト", e.Requests)
+	if e.TotalUSD != nil {
+		fmt.Printf("  $%.6f", *e.TotalUSD)
+	}
 	fmt.Println()
 }
