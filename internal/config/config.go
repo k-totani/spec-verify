@@ -63,6 +63,9 @@ type APISource = RouteSource
 
 // VerifyOptions は検証時のオプション
 type VerifyOptions struct {
+	// モデルIDごとの100万トークン単価（米ドル）
+	Cost map[string]ModelPrice `yaml:"cost,omitempty"`
+
 	// 並列実行数
 	Concurrency int `yaml:"concurrency"`
 
@@ -401,4 +404,10 @@ func containsAny(s string, keywords []string) bool {
 		}
 	}
 	return false
+}
+
+// ModelPrice は未設定と無料を区別する。
+type ModelPrice struct {
+	Input  *float64 `yaml:"input"`
+	Output *float64 `yaml:"output"`
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 )
 
+const claudeModel = "claude-sonnet-4-20250514"
+
 const claudeAPIURL = "https://api.anthropic.com/v1/messages"
 
 // ClaudeProvider はClaude APIを使用したプロバイダー
@@ -27,7 +29,7 @@ func NewClaudeProvider(apiKey string) (*ClaudeProvider, error) {
 
 	return &ClaudeProvider{
 		apiKey: apiKey,
-		model:  "claude-sonnet-4-20250514",
+		model:  claudeModel,
 	}, nil
 }
 
@@ -74,7 +76,7 @@ func (p *ClaudeProvider) VerifyWithOptions(ctx context.Context, specContent stri
 		prompt = buildVerificationPrompt(specContent, codeContents)
 	}
 
-	text, err := p.callAPI(ctx, prompt, 2000)
+	text, err := p.callAPI(ctx, prompt, VerificationMaxTokens)
 	if err != nil {
 		return nil, err
 	}

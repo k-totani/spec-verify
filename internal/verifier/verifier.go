@@ -114,8 +114,14 @@ func (v *Verifier) VerifyOne(ctx context.Context, specFile string) (*Result, err
 	return &result, nil
 }
 
-// verifyOne は単一のSPECを検証する（内部用）
-func (v *Verifier) verifyOne(ctx context.Context, specFile string) Result {
+type checkInput struct {
+	spec  string
+	code  map[string]string
+	focus []string
+}
+
+// prepareCheck は実行時と見積もり時で同じファイルと検証観点を選ぶ。
+func prepareCheck(cfg *config.Config, specFile string) (Result, *checkInput) {
 	result := Result{
 		SpecFile: filepath.Base(specFile),
 	}
@@ -124,18 +130,18 @@ func (v *Verifier) verifyOne(ctx context.Context, specFile string) Result {
 	spec, err := parser.ParseSpec(specFile)
 	if err != nil {
 		result.Error = fmt.Errorf("failed to parse spec: %w", err)
-		return result
+		return result, nil
 	}
 
 	result.Title = spec.Title
 	result.RoutePath = spec.RoutePath
 
 	// 関連コードファイルを検索（spec_types.code_paths を使用）
-	codePaths := v.config.GetCodePaths(spec.Type)
-	codeFiles, err := parser.FindCodeFilesWithCodePaths(spec, v.config.CodeDir, codePaths)
+	codePaths := cfg.GetCodePaths(spec.Type)
+	codeFiles, err := parser.FindCodeFilesWithCodePaths(spec, cfg.CodeDir, codePaths)
 	if err != nil {
 		result.Error = fmt.Errorf("failed to find code files: %w", err)
-		return result
+		return result, nil
 	}
 
 	result.CodeFiles = codeFiles
@@ -147,28 +153,38 @@ func (v *Verifier) verifyOne(ctx context.Context, specFile string) Result {
 			UnmatchedItems:  []string{"対応するコードが見つかりません"},
 			Notes:           "未実装の可能性があります",
 		}
-		return result
+		return result, nil
 	}
 
 	// コードファイルを読み込む
 	codeContents, err := parser.ReadFiles(codeFiles)
 	if err != nil {
 		result.Error = fmt.Errorf("failed to read code files: %w", err)
-		return result
+		return result, nil
 	}
 
 	// 検証観点を取得
-	verificationFocus := v.config.GetVerificationFocus(spec.Type)
+	verificationFocus := cfg.GetVerificationFocus(spec.Type)
 
+	return result, &checkInput{spec.Content, codeContents, verificationFocus}
+}
+
+// verifyOne は単一のSPECを検証する（内部用）
+func (v *Verifier) verifyOne(ctx context.Context, specFile string) Result {
+	result, input := prepareCheck(v.config, specFile)
+	if input == nil {
+		return result
+	}
 	// AIで検証
 	var verification *ai.VerificationResult
-	if len(verificationFocus) > 0 {
+	var err error
+	if len(input.focus) > 0 {
 		opts := &ai.VerifyOptions{
-			VerificationFocus: verificationFocus,
+			VerificationFocus: input.focus,
 		}
-		verification, err = v.provider.VerifyWithOptions(ctx, spec.Content, codeContents, opts)
+		verification, err = v.provider.VerifyWithOptions(ctx, input.spec, input.code, opts)
 	} else {
-		verification, err = v.provider.Verify(ctx, spec.Content, codeContents)
+		verification, err = v.provider.Verify(ctx, input.spec, input.code)
 	}
 	if err != nil {
 		result.Error = fmt.Errorf("failed to verify with AI: %w", err)
